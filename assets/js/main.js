@@ -218,7 +218,7 @@ async function loadIconFont(fontSpec, fallbackClass) {
   }
 }
 
-/** 作品の画面例をページ内で拡大する。dialog 非対応時も画像リンクは使える。 */
+/** 作品の画面例の全体を表示する。dialog 非対応時も画像リンクは使える。 */
 function initializePreview() {
   const dialog = document.querySelector(".image-preview");
   if (!dialog?.showModal) return;
@@ -226,40 +226,7 @@ function initializePreview() {
   const preview = dialog.querySelector("img");
   const title = dialog.querySelector("h2");
   const viewport = dialog.querySelector(".preview-viewport");
-  const zoomIn = dialog.querySelector(".preview-in");
-  const zoomOut = dialog.querySelector(".preview-out");
-  const percent = dialog.querySelector("output");
   let opener;
-  let scale, fit, width, height;
-
-  // 拡大しても見ていた位置を画面中央に保つ。
-  function setZoom(value, x = 0.5, y = 0.5) {
-    const area = viewport.getBoundingClientRect();
-    const image = preview.getBoundingClientRect();
-    const relativeX = (area.left + area.width * x - image.left) / image.width;
-    const relativeY = (area.top + area.height * y - image.top) / image.height;
-    scale = Math.min(2, Math.max(fit, value));
-    preview.style.width = Math.floor(width * scale) + "px";
-    viewport.scrollTo(
-      relativeX * preview.clientWidth - x * viewport.clientWidth,
-      relativeY * preview.clientHeight - y * viewport.clientHeight,
-    );
-    percent.value = Math.round(scale * 100) + "%";
-    zoomOut.disabled = scale <= fit;
-    zoomIn.disabled = scale >= 2;
-    viewport.classList.toggle("can-pan", scale > fit);
-  }
-
-  function initialView() {
-    if (!dialog.open) return;
-    const area = viewport.getBoundingClientRect();
-    fit = Math.min(area.width / width, area.height / height, 1);
-    // 縦長の端末では画像内のメニューを避け、操作部分を読みやすい大きさで開く。
-    const start = area.width < area.height ? Math.min(area.height / height, 1) : fit;
-    setZoom(start);
-    const left = Number(opener.dataset.focusLeft) * preview.clientWidth;
-    viewport.scrollTo(Math.min(left, (preview.clientWidth - viewport.clientWidth) / 2), 0);
-  }
 
   document.querySelectorAll(".detail-figure a").forEach((link) => {
     link.setAttribute("aria-haspopup", "dialog");
@@ -269,43 +236,10 @@ function initializePreview() {
       opener = link;
       title.textContent = link.closest("figure").querySelector("strong").textContent;
       const image = link.querySelector("img");
-      width = image.naturalWidth || Number(image.getAttribute("width"));
-      height = image.naturalHeight || Number(image.getAttribute("height"));
       preview.alt = image.alt;
-      preview.style.aspectRatio = width + " / " + height;
       preview.src = link.href;
       dialog.showModal();
-      initialView();
     });
-  });
-  window.addEventListener("resize", initialView);
-  zoomIn.addEventListener("click", () => setZoom(scale * 1.3));
-  zoomOut.addEventListener("click", () => setZoom(scale / 1.3));
-  dialog.querySelector(".preview-fit").addEventListener("click", () => setZoom(fit));
-  dialog.querySelector(".preview-zoom").addEventListener("click", () => setZoom(1));
-
-  // タッチ操作はブラウザのスクロールを使い、マウスでも画像を動かせるようにする。
-  let drag;
-  preview.addEventListener("pointerdown", (event) => {
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
-    drag = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
-    preview.setPointerCapture(event.pointerId);
-  });
-  preview.addEventListener("pointermove", (event) => {
-    if (!drag || !preview.hasPointerCapture(event.pointerId)) return;
-    const dx = drag.x - event.clientX;
-    const dy = drag.y - event.clientY;
-    if (Math.hypot(dx, dy) > 4) drag.moved = true;
-    if (drag.moved) viewport.scrollTo(drag.left + dx, drag.top + dy);
-  });
-  preview.addEventListener("pointercancel", () => { drag = null; });
-  preview.addEventListener("click", (event) => {
-    const moved = drag?.moved;
-    drag = null;
-    if (moved) return;
-    const area = viewport.getBoundingClientRect();
-    const next = scale < 1 ? 1 : scale === fit ? 1.5 : fit;
-    setZoom(next, (event.clientX - area.left) / area.width, (event.clientY - area.top) / area.height);
   });
   viewport.addEventListener("click", (event) => {
     if (event.target === viewport) dialog.close();
@@ -444,9 +378,6 @@ async function initializeNews(list) {
   }
 
   items.sort((a, b) => b.date.localeCompare(a.date));
-  // お知らせが後から挿入されても、Contactへの移動直後は見出しの位置を保つ。
-  const contact = document.querySelector("#contact:target");
-  const atContact = contact && Math.abs(contact.getBoundingClientRect().top) < 2;
   list.replaceChildren(...items.slice(0, NEWS_LIMIT).map(createNewsItem));
 
   if (items.length > NEWS_LIMIT) {
@@ -462,7 +393,6 @@ async function initializeNews(list) {
     });
     list.append(more);
   }
-  if (atContact) contact.scrollIntoView({ behavior: "instant" });
 }
 
 loadIconFont('400 1em "Font Awesome 6 Brands"', "brands-fallback");
